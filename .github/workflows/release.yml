@@ -103,6 +103,8 @@ jobs:
       - build-assets
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@v4
+
       - name: Download packaged assets
         uses: actions/download-artifact@v4
         with:
@@ -128,23 +130,26 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_NAME: ${{ needs.release-meta.outputs.release_name }}
+          REPOSITORY: ${{ github.repository }}
           TAG: ${{ needs.release-meta.outputs.tag }}
         shell: bash
         run: |
           set -euo pipefail
 
-          if gh release view "${TAG}" >/dev/null 2>&1; then
+          if gh release view "${TAG}" --repo "${REPOSITORY}" >/dev/null 2>&1; then
             gh release edit "${TAG}" \
               --notes-file release-notes.md \
               --prerelease \
+              --repo "${REPOSITORY}" \
               --title "${RELEASE_NAME}"
           else
             gh release create "${TAG}" \
               --latest=false \
               --notes-file release-notes.md \
               --prerelease \
+              --repo "${REPOSITORY}" \
               --target "${GITHUB_SHA}" \
               --title "${RELEASE_NAME}"
           fi
 
-          gh release upload "${TAG}" dist/* --clobber
+          gh release upload "${TAG}" dist/* --clobber --repo "${REPOSITORY}"

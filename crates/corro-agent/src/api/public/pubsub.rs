@@ -1441,6 +1441,44 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+    async fn test_lone_change_is_reported_soon() -> eyre::Result<()> {
+        _ = tracing_subscriber::fmt::try_init();
+        let test = PubSubTest::with_n_agents(1).await?;
+        let params = SubParams {
+            from: None,
+            skip_rows: false,
+        };
+        let mut sub = test.agents[0]
+            .subscribe_to_test_table(params, Either::Left(TEST_QUERY1.into()))
+            .await?;
+        sub.assert_initial_query_results(vec!["id".into(), "text".into()], vec![], 0.into())
+            .await;
+
+        let mut fastest = Duration::MAX;
+        for i in 0..5 {
+            let row = [vec![
+                format!("service-id-{i}").into(),
+                format!("service-name-{i}").into(),
+            ]];
+            let started = Instant::now();
+            test.agents[0].insert_test_data(&row).await?;
+            sub.assert_updates(vec![(
+                ChangeType::Insert,
+                RowId(1 + i),
+                ChangeId(1 + i),
+                &row[0],
+            )])
+            .await;
+            fastest = fastest.min(started.elapsed());
+        }
+        assert!(
+            fastest < Duration::from_millis(200),
+            "the fastest of 5 changes took {fastest:?}"
+        );
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
     async fn test_resubscription() -> eyre::Result<()> {
         _ = tracing_subscriber::fmt::try_init();
         let test = PubSubTest::with_n_agents(1).await?;

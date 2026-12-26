@@ -413,7 +413,8 @@ pub struct BroadcastOpts {
 impl Default for BroadcastOpts {
     fn default() -> Self {
         Self {
-            interval: Duration::from_millis(500),
+            // Only members close by get a change at once. The others wait for this.
+            interval: Duration::from_millis(50),
             bcast_cutoff: 64 * 1024,
         }
     }

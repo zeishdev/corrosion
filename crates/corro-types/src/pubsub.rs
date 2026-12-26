@@ -1125,7 +1125,8 @@ impl Matcher {
     async fn cmd_loop(mut self, mut state_conn: CrConn, mut tripwire: Tripwire) {
         const PROCESS_CHANGES_THRESHOLD: usize = 1000;
         const PROCESSING_WARN_THRESHOLD: Duration = Duration::from_secs(5);
-        const PROCESS_BUFFER_DEADLINE: Duration = Duration::from_millis(600);
+        // How long the first change waits for others to share its query.
+        const PROCESS_BUFFER_DEADLINE: Duration = Duration::from_millis(20);
 
         info!(sub_id = %self.id, "Starting loop to run the subscription");
         {
@@ -1142,7 +1143,7 @@ impl Matcher {
 
         let mut purge_changes_interval = tokio::time::interval(Duration::from_secs(300));
 
-        // max duration of aggregating candidates
+        // max duration of aggregating candidates, from the first one on
         let process_changes_deadline = tokio::time::sleep(PROCESS_BUFFER_DEADLINE);
         tokio::pin!(process_changes_deadline);
 
@@ -1168,6 +1169,11 @@ impl Matcher {
                     return;
                 }
                 Some(candidates) = self.changes_rx.recv() => {
+                    if buf_count == 0 {
+                        process_changes_deadline
+                            .as_mut()
+                            .reset((Instant::now() + PROCESS_BUFFER_DEADLINE).into());
+                    }
                     for (table, pks) in  candidates {
                         let buffed = buf.entry(table).or_default();
                         for (pk, cl) in pks {
@@ -1178,19 +1184,12 @@ impl Matcher {
                     }
 
                     if buf_count >= PROCESS_CHANGES_THRESHOLD {
-                        buf_count = 0;
                         Branch::NewCandidates(std::mem::take(&mut buf))
                     } else {
                         continue;
                     }
                 },
-                _ = process_changes_deadline.as_mut() => {
-                    process_changes_deadline
-                        .as_mut()
-                        .reset((Instant::now() + PROCESS_BUFFER_DEADLINE).into());
-                    if buf_count == 0 {
-                        continue;
-                    }
+                _ = process_changes_deadline.as_mut(), if buf_count > 0 => {
                     Branch::NewCandidates(std::mem::take(&mut buf))
                 },
                 _ = &mut tripwire => {
@@ -1230,11 +1229,6 @@ impl Matcher {
                         debug!(sub_id = %self.id, "processed {buf_count} changes for subscription in {elapsed:?}");
                     }
                     buf_count = 0;
-
-                    // reset the deadline
-                    process_changes_deadline
-                        .as_mut()
-                        .reset((Instant::now() + PROCESS_BUFFER_DEADLINE).into());
                 }
                 Branch::PurgeOldChanges(maybe_response_tx) => {
                     let start = Instant::now();

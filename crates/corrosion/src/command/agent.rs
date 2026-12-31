@@ -62,9 +62,16 @@ pub async fn run(
     }
 
     let (agent, bookie, _, handles) =
-        corro_agent::agent::start_with_config(config.clone(), tripwire.clone())
-            .await
-            .expect("could not start agent");
+        match corro_agent::agent::start_with_config(config.clone(), tripwire.clone()).await {
+            Ok(started) => started,
+            Err(e) => {
+                // Exit now rather than unwind. Restored subscriptions already run
+                // their own threads, and dropping the runtime under them can hang,
+                // which leaves a dead process that nothing restarts.
+                error!("could not start agent: {e:?}");
+                std::process::exit(1);
+            }
+        };
 
     corro_admin::start_server(
         agent.clone(),

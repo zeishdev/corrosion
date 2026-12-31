@@ -413,7 +413,9 @@ where
     Rc::new(
         iter.into_iter()
             .map(|to_sql| match to_sql.to_sql() {
-                Ok(ToSqlOutput::Borrowed(v)) => v.into(),
+                Ok(ToSqlOutput::Borrowed(v)) => {
+                    Value::try_from(v).expect("stored text is valid UTF-8")
+                }
                 Ok(ToSqlOutput::Owned(v)) => v,
                 _ => panic!("Nope"),
             })

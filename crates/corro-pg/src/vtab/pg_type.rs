@@ -25,7 +25,8 @@ unsafe impl<'vtab> VTab<'vtab> for PgTypeTable {
             base: sqlite3_vtab::default(),
         };
 
-        let table_name = std::str::from_utf8(args[0]).map_err(rusqlite::Error::Utf8Error)?;
+        let table_name =
+            std::str::from_utf8(args[0]).map_err(|e| rusqlite::Error::Utf8Error(0, e))?;
 
         debug!("creating table w/ name: {table_name}");
 

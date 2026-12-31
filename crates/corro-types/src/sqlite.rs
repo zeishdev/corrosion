@@ -1,3 +1,4 @@
+use std::ffi::c_void;
 use std::{
     collections::HashMap,
     ops::{Deref, DerefMut},
@@ -401,16 +402,42 @@ pub fn migrate(conn: &mut Connection, migrations: Vec<Box<dyn Migration>>) -> ru
     Ok(())
 }
 
+/// An array parameter for `unnest` and `rarray`.
+///
+/// Bind arrays through this and not as `Rc<Vec<Value>>`: rusqlite 0.39 frees
+/// that one as the wrong type, which leaks the values and corrupts the heap.
+pub struct SqlArray(Rc<Vec<Value>>);
+
+impl SqlArray {
+    pub fn new(values: Vec<Value>) -> Self {
+        Self(Rc::new(values))
+    }
+}
+
+impl ToSql for SqlArray {
+    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+        unsafe extern "C" fn free(ptr: *mut c_void) {
+            // SAFETY: `ptr` comes from `Rc::into_raw` below, with this type.
+            unsafe { Rc::decrement_strong_count(ptr.cast_const().cast::<Vec<Value>>()) }
+        }
+        Ok(ToSqlOutput::Pointer((
+            Rc::into_raw(Rc::clone(&self.0)).cast(),
+            c"rarray",
+            Some(free),
+        )))
+    }
+}
+
 // Converts any iterator over something convertible to SQL
 // into a vector of SQL values, which can be used as a parameter
 // to the `unnest` function in SQL.
 // Due to limitations in rusqlite we need to use owned values
-pub fn unnest_param<T, K>(iter: T) -> Rc<Vec<Value>>
+pub fn unnest_param<T, K>(iter: T) -> SqlArray
 where
     T: IntoIterator<Item = K>,
     K: ToSql,
 {
-    Rc::new(
+    SqlArray::new(
         iter.into_iter()
             .map(|to_sql| match to_sql.to_sql() {
                 Ok(ToSqlOutput::Borrowed(v)) => {

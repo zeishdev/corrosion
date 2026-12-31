@@ -10,7 +10,6 @@ use std::{
     collections::{BTreeSet, HashMap, VecDeque},
     fmt,
     net::SocketAddr,
-    rc::Rc,
     str::{FromStr, Utf8Error},
     sync::{
         atomic::{AtomicI32, Ordering},
@@ -28,7 +27,7 @@ use corro_types::{
     config::PgConfig,
     persistent_gauge,
     schema::{parse_sql, Column, Schema, SchemaError, SqliteType, Table},
-    sqlite::CrConn,
+    sqlite::{CrConn, SqlArray},
 };
 use fallible_iterator::FallibleIterator;
 use futures::{SinkExt, StreamExt};
@@ -1630,7 +1629,7 @@ pub async fn start(
                                                                     )?;
                                                                 trace!("binding idx {idx} w/ array value: {value:?}");
                                                                 prepped.raw_bind_parameter(
-                                                                    idx, Rc::new(value.into_iter().map(|v| v.into()).collect::<Vec<rusqlite::types::Value>>()),
+                                                                    idx, SqlArray::new(value.into_iter().map(|v| v.into()).collect::<Vec<rusqlite::types::Value>>()),
                                                                 )?;
                                                             }
                                                             t @ &Type::TEXT_ARRAY => {
@@ -1642,7 +1641,7 @@ pub async fn start(
                                                                     )?;
                                                                 trace!("binding idx {idx} w/ array value: {value:?}");
                                                                 prepped.raw_bind_parameter(
-                                                                    idx, Rc::new(value.into_iter().map(|v| v.into()).collect::<Vec<rusqlite::types::Value>>()),
+                                                                    idx, SqlArray::new(value.into_iter().map(|v| v.into()).collect::<Vec<rusqlite::types::Value>>()),
                                                                 )?;
                                                             }
                                                             t @ &Type::BYTEA_ARRAY => {
@@ -1654,7 +1653,7 @@ pub async fn start(
                                                                     )?;
                                                                 trace!("binding idx {idx} w/ array value: {value:?}");
                                                                 prepped.raw_bind_parameter(
-                                                                    idx, Rc::new(value.into_iter().map(|v| v.into()).collect::<Vec<rusqlite::types::Value>>()),
+                                                                    idx, SqlArray::new(value.into_iter().map(|v| v.into()).collect::<Vec<rusqlite::types::Value>>()),
                                                                 )?;
                                                             }
                                                             t @ &Type::FLOAT8_ARRAY => {
@@ -1666,7 +1665,7 @@ pub async fn start(
                                                                     )?;
                                                                 trace!("binding idx {idx} w/ array value: {value:?}");
                                                                 prepped.raw_bind_parameter(
-                                                                    idx, Rc::new(value.into_iter().map(|v| v.into()).collect::<Vec<rusqlite::types::Value>>()),
+                                                                    idx, SqlArray::new(value.into_iter().map(|v| v.into()).collect::<Vec<rusqlite::types::Value>>()),
                                                                 )?;
                                                             }
                                                         t => {
